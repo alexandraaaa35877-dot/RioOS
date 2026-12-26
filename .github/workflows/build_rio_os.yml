@@ -1,4 +1,3 @@
-
 name: Build Rio OS Full Edition
 
 on:
@@ -14,13 +13,17 @@ jobs:
       - name: Подготовка сборочной среды
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build squashfs-tools xorriso isolinux syslinux-common git wget curl
+          sudo apt-get install -y live-build debootstrap debian-archive-keyring squashfs-tools xorriso isolinux syslinux-common git wget curl
 
       - name: Создание структуры Рио ОС
         run: |
           mkdir -p ~/rio_build && cd ~/rio_build
           lb config \
+            --mode debian \
             --distribution bookworm \
+            --mirror-bootstrap "http://debian.org" \
+            --mirror-chroot "http://debian.org" \
+            --mirror-binary "http://debian.org" \
             --archive-areas "main contrib non-free non-free-firmware" \
             --architectures amd64 \
             --iso-application "Rio OS Full Edition" \
@@ -63,13 +66,9 @@ jobs:
           mkdir -p ~/rio_build/config/includes.chroot/usr/local/bin
           mkdir -p ~/rio_build/config/hooks/live
 
-          # Скрипт автоустановки тем Windows (XP, 7, 10, 11) и локального ИИ при сборке
           cat << 'EOF' > ~/rio_build/config/hooks/live/01-rio-setup.hook.chroot
           #!/bin/bash
-          # Установка локального движка ИИ (Ollama)
           curl -fsSL https://ollama.com | sh || true
-          
-          # Загрузка тем оформления Windows (Chicago95 / Win7 / Win10 / Win11)
           mkdir -p /usr/share/themes
           git clone --depth 1 https://github.com /tmp/win95 || true
           cp -r /tmp/win95/Theme/Chicago95 /usr/share/themes/ || true
@@ -79,7 +78,6 @@ jobs:
           EOF
           chmod +x ~/rio_build/config/hooks/live/01-rio-setup.hook.chroot
 
-          # Ярлык быстрого запуска Rio AI на рабочем столе
           cat << 'EOF' > ~/rio_build/config/includes.chroot/etc/skel/Desktop/Rio_AI.desktop
           [Desktop Entry]
           Version=1.0
@@ -92,7 +90,6 @@ jobs:
           EOF
           chmod +x ~/rio_build/config/includes.chroot/etc/skel/Desktop/Rio_AI.desktop
 
-          # Приветственный файл на рабочем столе
           cat << 'EOF' > ~/rio_build/config/includes.chroot/etc/skel/Desktop/Добро_пожаловать_в_Рио_ОС.txt
           Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!
           1. Смена стиля (Windows 95 / 7 / 10): Настройки -> Внешний вид и Диспетчер окон.
