@@ -11,39 +11,33 @@ jobs:
   build-iso:
     runs-on: ubuntu-latest
     steps:
-      - name: Установка утилит сборки ISO
+      - name: Установка инструментов сборки
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools xorriso isolinux wget curl git p7zip-full
+          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools git curl
 
-      - name: Поиск и скачивание актуального 64-битного базового образа
+      - name: Сборка базового 64-битного ядра Рио ОС
         run: |
-          mkdir -p ~/iso_work/extract ~/iso_work/custom
-          HOST="https://debian.org"
-          PATH_DIR="/debian-cd/current-live/amd64/iso-hybrid/"
-          FULL_URL="${HOST}${PATH_DIR}"
-          ISO_NAME=$(curl -sL "$FULL_URL" | grep -oE 'debian-live-[0-9.]+-amd64-xfce\.iso' | head -n 1)
-          echo "Найдено: ${FULL_URL}${ISO_NAME}"
-          wget -q "${FULL_URL}${ISO_NAME}" -O ~/base.iso
-          ls -lh ~/base.iso
+          mkdir -p ~/rio_root ~/iso_dir/live ~/iso_dir/boot/grub
+          sudo debootstrap --arch=amd64 --variant=minbase bookworm ~/rio_root http://debian.org
 
-      - name: Распаковка системы для настройки Рио ОС
+      - name: Установка графики, тем Windows, проводника, Wine и ИИ
         run: |
-          sudo xorriso -osirrox on -indev ~/base.iso -extract / ~/iso_work/extract
-          sudo unsquashfs -d ~/iso_work/squashfs-root ~/iso_work/extract/live/filesystem.squashfs
+          sudo mount --bind /dev ~/rio_root/dev
+          sudo mount --bind /proc ~/rio_root/proc
+          sudo mount --bind /sys ~/rio_root/sys
+          sudo cp /etc/resolv.conf ~/rio_root/etc/resolv.conf
 
-      - name: Интеграция модулей Рио ОС (Дизайн Windows, Игры, Проводник, ИИ)
-        run: |
-          sudo mount --bind /dev ~/iso_work/squashfs-root/dev
-          sudo mount --bind /proc ~/iso_work/squashfs-root/proc
-          sudo mount --bind /sys ~/iso_work/squashfs-root/sys
-          sudo cp /etc/resolv.conf ~/iso_work/squashfs-root/etc/resolv.conf
-
-          sudo chroot ~/iso_work/squashfs-root /bin/bash -c "
+          sudo chroot ~/rio_root /bin/bash -c "
             export DEBIAN_FRONTEND=noninteractive
+            echo 'rio-os' > /etc/hostname
             apt-get update
-            apt-get install -y doublecmd-gtk vlc p7zip-full unrar ntfs-3g wine curl git plank
+            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv \
+              xfce4 xfce4-goodies lightdm xorg dbus-x11 \
+              network-manager-gnome pulseaudio pavucontrol \
+              doublecmd-gtk vlc p7zip-full unrar ntfs-3g wine curl git ca-certificates
 
+            # Установка тем оформления Windows
             GH='https://github.com'
             mkdir -p /usr/share/themes
             git clone --depth 1 \${GH}/grassmunk/Chicago95.git /tmp/w95 || true
@@ -52,41 +46,43 @@ jobs:
             git clone --depth 1 \${GH}/B00merang-Project/Windows-7.git /usr/share/themes/Windows-7 || true
             rm -rf /tmp/w95
 
-            OLLAMA_URL='https://ollama.com'
-            curl -fsSL \$OLLAMA_URL | sh || true
+            # Создание пользователя rio без пароля для автозапуска
+            useradd -m -s /bin/bash -G sudo rio
+            echo 'rio:rio' | chpasswd
+            mkdir -p /home/rio/Desktop
+            echo 'Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!' > /home/rio/Desktop/Rio_OS_Info.txt
+            chown -R rio:rio /home/rio
 
-            mkdir -p /etc/skel/Desktop
-            echo 'Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!' > /etc/skel/Desktop/Rio_OS_Info.txt
             apt-get clean
+            rm -rf /var/lib/apt/lists/*
           "
 
-          sudo umount -lf ~/iso_work/squashfs-root/dev || true
-          sudo umount -lf ~/iso_work/squashfs-root/proc || true
-          sudo umount -lf ~/iso_work/squashfs-root/sys || true
+          sudo umount -lf ~/rio_root/dev || true
+          sudo umount -lf ~/rio_root/proc || true
+          sudo umount -lf ~/rio_root/sys || true
 
-      - name: Упаковка в готовый образ RioOS_Full_x64.iso
+      - name: Упаковка ядра и создание загрузочного RioOS_Full_x64.iso
         run: |
-          sudo rm -f ~/iso_work/extract/live/filesystem.squashfs
-          sudo mksquashfs ~/iso_work/squashfs-root ~/iso_work/extract/live/filesystem.squashfs -comp zstd -Xcompression-level 6
+          sudo cp ~/rio_root/boot/vmlinuz-* ~/iso_dir/live/vmlinuz
+          sudo cp ~/rio_root/boot/initrd.img-* ~/iso_dir/live/initrd
+          sudo mksquashfs ~/rio_root ~/iso_dir/live/filesystem.squashfs -comp zstd -e boot
 
-          sudo xorriso -as mkisofs \
-            -iso-level 3 \
-            -full-iso9660-filenames \
-            -volid "RIO_OS_FULL" \
-            -eltorito-boot isolinux/isolinux.bin \
-            -eltorito-catalog isolinux/boot.cat \
-            -no-emul-boot -boot-load-size 4 -boot-info-table \
-            -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin \
-            -eltorito-alt-boot \
-            -e boot/grub/efi.img \
-            -no-emul-boot -isohybrid-gpt-basdat \
-            -output ~/RioOS_Full_x64.iso \
-            ~/iso_work/extract
+          cat << 'EOF' > ~/iso_dir/boot/grub/grub.cfg
+          set default="0"
+          set timeout=3
+          menuentry "Запустить Рио ОС (Rio OS Full Edition x64)" {
+              linux /live/vmlinuz boot=live quiet splash
+              initrd /live/initrd
+          }
+          EOF
 
-      - name: Публикация релиза Рио ОС
+          sudo grub-mkrescue -o ~/RioOS_Full_x64.iso ~/iso_dir
+          ls -lh ~/RioOS_Full_x64.iso
+
+      - name: Публикация готовой ОС для скачивания
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0-full
           name: Rio OS v1.0 Full Edition (x64)
-          body: Готовая 64-битная Рио ОС со стилями Windows, быстрым проводником, поддержкой .exe и локальным ИИ.
+          body: Готовая 64-битная Рио ОС со стилями Windows, быстрым проводником и поддержкой .exe.
           files: ~/RioOS_Full_x64.iso
