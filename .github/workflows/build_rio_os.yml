@@ -16,11 +16,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y squashfs-tools xorriso isolinux wget curl git p7zip-full
 
-      - name: Скачивание сверхлёгкого базового 64-битного ядра
+      - name: Поиск и скачивание актуального 64-битного базового образа
         run: |
           mkdir -p ~/iso_work/extract ~/iso_work/custom
-          wget -q --show-progress "https://debian.org" -O ~/base.iso || \
-          wget -q --show-progress "https://debian.org" -O ~/base.iso
+          BASE_URL="https://debian.org"
+          ISO_NAME=$(curl -sL "$BASE_URL" | grep -oE 'debian-live-[0-9.]+-amd64-xfce\.iso' | head -n 1)
+          echo "Скачиваем образ: $ISO_NAME"
+          wget -q --show-progress "${BASE_URL}${ISO_NAME}" -O ~/base.iso
 
       - name: Распаковка системы для настройки Рио ОС
         run: |
