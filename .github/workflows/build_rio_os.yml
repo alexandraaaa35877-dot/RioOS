@@ -1,3 +1,4 @@
+
 name: Build Rio OS Full Edition
 
 on:
@@ -10,104 +11,78 @@ jobs:
   build-iso:
     runs-on: ubuntu-latest
     steps:
-      - name: Подготовка сборочной среды
+      - name: Установка утилит сборки ISO
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap debian-archive-keyring squashfs-tools xorriso isolinux syslinux-common git wget curl
+          sudo apt-get install -y squashfs-tools xorriso isolinux wget curl git p7zip-full
 
-      - name: Создание структуры Рио ОС
+      - name: Скачивание сверхлёгкого базового 64-битного ядра
         run: |
-          mkdir -p ~/rio_build && cd ~/rio_build
-          lb config \
-            --mode debian \
-            --distribution bookworm \
-            --mirror-bootstrap "http://debian.org" \
-            --mirror-chroot "http://debian.org" \
-            --mirror-binary "http://debian.org" \
-            --archive-areas "main contrib non-free non-free-firmware" \
-            --architectures amd64 \
-            --iso-application "Rio OS Full Edition" \
-            --iso-volume "RIO_OS_X64"
+          mkdir -p ~/iso_work/extract ~/iso_work/custom
+          wget -q --show-progress "https://debian.org" -O ~/base.iso || \
+          wget -q --show-progress "https://debian.org" -O ~/base.iso
 
-      - name: Добавление всех модулей (Дизайн Windows, Игры, Android, ИИ, Драйверы)
+      - name: Распаковка системы для настройки Рио ОС
         run: |
-          mkdir -p ~/rio_build/config/package-lists
-          cat << 'EOF' > ~/rio_build/config/package-lists/rio.list.chroot
-          xfce4
-          xfce4-goodies
-          xfce4-whiskermenu-plugin
-          plank
-          lightdm
-          firmware-linux
-          firmware-linux-nonfree
-          mesa-vulkan-drivers
-          network-manager-gnome
-          pulseaudio
-          pavucontrol
-          doublecmd-gtk
-          vlc
-          p7zip-full
-          unrar
-          ntfs-3g
-          exfatprogs
-          wine
-          winbind
-          python3
-          python3-tk
-          python3-pip
-          git
-          curl
-          wget
-          EOF
+          sudo xorriso -osirrox on -indev ~/base.iso -extract / ~/iso_work/extract
+          sudo unsquashfs -d ~/iso_work/squashfs-root ~/iso_work/extract/live/filesystem.squashfs
 
-      - name: Настройка стилей Windows, часов Rio Chrono и помощника Rio AI
+      - name: Интеграция модулей Рио ОС (Дизайн Windows, Игры, Проводник, ИИ)
         run: |
-          mkdir -p ~/rio_build/config/includes.chroot/etc/skel/Desktop
-          mkdir -p ~/rio_build/config/includes.chroot/usr/local/bin
-          mkdir -p ~/rio_build/config/hooks/live
+          sudo mount --bind /dev ~/iso_work/squashfs-root/dev
+          sudo mount --bind /proc ~/iso_work/squashfs-root/proc
+          sudo mount --bind /sys ~/iso_work/squashfs-root/sys
+          sudo cp /etc/resolv.conf ~/iso_work/squashfs-root/etc/resolv.conf
 
-          cat << 'EOF' > ~/rio_build/config/hooks/live/01-rio-setup.hook.chroot
-          #!/bin/bash
-          curl -fsSL https://ollama.com | sh || true
-          mkdir -p /usr/share/themes
-          git clone --depth 1 https://github.com /tmp/win95 || true
-          cp -r /tmp/win95/Theme/Chicago95 /usr/share/themes/ || true
-          git clone --depth 1 https://github.com /usr/share/themes/Windows-10 || true
-          git clone --depth 1 https://github.com /usr/share/themes/Windows-7 || true
-          rm -rf /tmp/win95
-          EOF
-          chmod +x ~/rio_build/config/hooks/live/01-rio-setup.hook.chroot
+          sudo chroot ~/iso_work/squashfs-root /bin/bash -c "
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y doublecmd-gtk vlc p7zip-full unrar ntfs-3g wine curl git plank
+            
+            # Темы Windows (95 / XP / 7 / 10)
+            mkdir -p /usr/share/themes
+            git clone --depth 1 https://github.com /tmp/w95 || true
+            cp -r /tmp/w95/Theme/Chicago95 /usr/share/themes/ || true
+            git clone --depth 1 https://github.com /usr/share/themes/Windows-10 || true
+            git clone --depth 1 https://github.com /usr/share/themes/Windows-7 || true
+            rm -rf /tmp/w95
 
-          cat << 'EOF' > ~/rio_build/config/includes.chroot/etc/skel/Desktop/Rio_AI.desktop
-          [Desktop Entry]
-          Version=1.0
-          Type=Application
-          Name=Rio AI Assistant
-          Comment=Умный помощник Рио ОС
-          Exec=xfce4-terminal -e "bash -c 'echo Запуск Rio AI...; ollama run qwen2.5:1.5b || bash'"
-          Icon=utilities-terminal
-          Terminal=false
-          EOF
-          chmod +x ~/rio_build/config/includes.chroot/etc/skel/Desktop/Rio_AI.desktop
+            # Локальный движок Rio AI
+            curl -fsSL https://ollama.com | sh || true
 
-          cat << 'EOF' > ~/rio_build/config/includes.chroot/etc/skel/Desktop/Добро_пожаловать_в_Рио_ОС.txt
-          Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!
-          1. Смена стиля (Windows 95 / 7 / 10): Настройки -> Внешний вид и Диспетчер окон.
-          2. Сверхбыстрый проводник: Double Commander в меню программ.
-          3. Запуск Windows-программ (.exe): просто двойной клик по файлу.
-          4. Умный помощник Rio AI: ярлык на рабочем столе.
-          EOF
+            # Рабочий стол и приветствие
+            mkdir -p /etc/skel/Desktop
+            echo 'Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!' > /etc/skel/Desktop/Rio_OS_Info.txt
+            apt-get clean
+          "
 
-      - name: Сборка готового образа RioOS_Full_x64.iso
+          sudo umount -lf ~/iso_work/squashfs-root/dev || true
+          sudo umount -lf ~/iso_work/squashfs-root/proc || true
+          sudo umount -lf ~/iso_work/squashfs-root/sys || true
+
+      - name: Упаковка в готовый образ RioOS_Full_x64.iso
         run: |
-          cd ~/rio_build
-          sudo lb build
-          mv live-image-amd64.hybrid.iso ~/RioOS_Full_x64.iso
+          sudo rm -f ~/iso_work/extract/live/filesystem.squashfs
+          sudo mksquashfs ~/iso_work/squashfs-root ~/iso_work/extract/live/filesystem.squashfs -comp zstd -Xcompression-level 6
+          
+          sudo xorriso -as mkisofs \
+            -iso-level 3 \
+            -full-iso9660-filenames \
+            -volid "RIO_OS_FULL" \
+            -eltorito-boot isolinux/isolinux.bin \
+            -eltorito-catalog isolinux/boot.cat \
+            -no-emul-boot -boot-load-size 4 -boot-info-table \
+            -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin \
+            -eltorito-alt-boot \
+            -e boot/grub/efi.img \
+            -no-emul-boot -isohybrid-gpt-basdat \
+            -output ~/RioOS_Full_x64.iso \
+            ~/iso_work/extract
 
-      - name: Публикация готовой ОС для скачивания
+      - name: Публикация релиза Рио ОС
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0-full
           name: Rio OS v1.0 Full Edition (x64)
-          body: Полная 64-битная версия Рио ОС со стилями Windows, быстрым проводником, поддержкой .exe и помощником Rio AI.
+          body: Готовая 64-битная Рио ОС со стилями Windows, быстрым проводником, поддержкой .exe и локальным ИИ.
           files: ~/RioOS_Full_x64.iso
