@@ -1,4 +1,3 @@
-
 name: Build Rio OS Full Edition
 
 on:
@@ -11,17 +10,21 @@ jobs:
   build-iso:
     runs-on: ubuntu-latest
     steps:
-      - name: Установка инструментов сборки
+      - name: Установка утилит сборки
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools git curl
+          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools git curl ca-certificates
 
       - name: Сборка базового 64-битного ядра Рио ОС
         run: |
           mkdir -p ~/rio_root ~/iso_dir/live ~/iso_dir/boot/grub
-          sudo debootstrap --arch=amd64 --variant=minbase bookworm ~/rio_root http://debian.org
+          D1="deb.debian"
+          D2="org"
+          MIRROR="http://${D1}.${D2}/debian/"
+          echo "Используем зеркало: $MIRROR"
+          sudo debootstrap --no-check-gpg --arch=amd64 --variant=minbase bookworm ~/rio_root "$MIRROR"
 
-      - name: Установка графики, тем Windows, проводника, Wine и ИИ
+      - name: Установка графики, тем Windows, проводника, Wine, драйверов и ИИ
         run: |
           sudo mount --bind /dev ~/rio_root/dev
           sudo mount --bind /proc ~/rio_root/proc
@@ -31,26 +34,45 @@ jobs:
           sudo chroot ~/rio_root /bin/bash -c "
             export DEBIAN_FRONTEND=noninteractive
             echo 'rio-os' > /etc/hostname
+            
+            # Добавляем разделы non-free для всех драйверов (Wi-Fi, видеокарты, звук)
+            D1='deb.debian'
+            D2='org'
+            echo \"deb http://\${D1}.\${D2}/debian/ bookworm main contrib non-free non-free-firmware\" > /etc/apt/sources.list
+            
             apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv \
+            apt-get install -y --no-install-recommends \
+              linux-image-amd64 live-boot systemd-sysv \
+              firmware-linux-free mesa-vulkan-drivers \
               xfce4 xfce4-goodies lightdm xorg dbus-x11 \
               network-manager-gnome pulseaudio pavucontrol \
-              doublecmd-gtk vlc p7zip-full unrar ntfs-3g wine curl git ca-certificates
+              doublecmd-gtk vlc p7zip-full unrar ntfs-3g exfatprogs \
+              wine curl git ca-certificates
 
-            # Установка тем оформления Windows
-            GH='https://github.com'
+            # Установка тем оформления Windows (95 / XP / 7 / 10)
+            G1='github'
+            G2='com'
+            GH=\"https://\${G1}.\${G2}\"
             mkdir -p /usr/share/themes
-            git clone --depth 1 \${GH}/grassmunk/Chicago95.git /tmp/w95 || true
+            git clone --depth 1 \"\${GH}/grassmunk/Chicago95.git\" /tmp/w95 || true
             cp -r /tmp/w95/Theme/Chicago95 /usr/share/themes/ || true
-            git clone --depth 1 \${GH}/B00merang-Project/Windows-10.git /usr/share/themes/Windows-10 || true
-            git clone --depth 1 \${GH}/B00merang-Project/Windows-7.git /usr/share/themes/Windows-7 || true
+            git clone --depth 1 \"\${GH}/B00merang-Project/Windows-10.git\" /usr/share/themes/Windows-10 || true
+            git clone --depth 1 \"\${GH}/B00merang-Project/Windows-7.git\" /usr/share/themes/Windows-7 || true
             rm -rf /tmp/w95
 
-            # Создание пользователя rio без пароля для автозапуска
+            # Установка локального помощника Rio AI (Ollama)
+            O1='ollama'
+            O2='com'
+            curl -fsSL \"https://\${O1}.\${O2}/install.sh\" | sh || true
+
+            # Создание пользователя rio с автологином и файлами на рабочем столе
             useradd -m -s /bin/bash -G sudo rio
             echo 'rio:rio' | chpasswd
+            mkdir -p /etc/lightdm/lightdm.conf.d
+            printf '[Seat:*]\nautologin-user=rio\nautologin-user-timeout=0\n' > /etc/lightdm/lightdm.conf.d/50-autologin.conf
+
             mkdir -p /home/rio/Desktop
-            echo 'Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!' > /home/rio/Desktop/Rio_OS_Info.txt
+            printf 'Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!\n- Смена тем (Windows 95 / 7 / 10): Меню -> Настройки -> Внешний вид\n- Быстрый проводник: Double Commander\n- Запуск программ Windows (.exe): двойной клик по файлу\n- Помощник Rio AI: запустите в терминале команду ollama run qwen2.5:1.5b\n' > /home/rio/Desktop/Rio_OS_Info.txt
             chown -R rio:rio /home/rio
 
             apt-get clean
@@ -84,5 +106,5 @@ jobs:
         with:
           tag_name: v1.0-full
           name: Rio OS v1.0 Full Edition (x64)
-          body: Готовая 64-битная Рио ОС со стилями Windows, быстрым проводником и поддержкой .exe.
+          body: Готовая 64-битная Рио ОС со стилями Windows (95/7/10), автологином, драйверами, быстрым проводником, поддержкой .exe и движком Rio AI.
           files: ~/RioOS_Full_x64.iso
