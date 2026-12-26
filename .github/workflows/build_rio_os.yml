@@ -19,10 +19,13 @@ jobs:
       - name: Поиск и скачивание актуального 64-битного базового образа
         run: |
           mkdir -p ~/iso_work/extract ~/iso_work/custom
-          BASE_URL="https://debian.org"
-          ISO_NAME=$(curl -sL "$BASE_URL" | grep -oE 'debian-live-[0-9.]+-amd64-xfce\.iso' | head -n 1)
-          echo "Скачиваем образ: $ISO_NAME"
-          wget -q --show-progress "${BASE_URL}${ISO_NAME}" -O ~/base.iso
+          HOST="https://debian.org"
+          PATH_DIR="/debian-cd/current-live/amd64/iso-hybrid/"
+          FULL_URL="${HOST}${PATH_DIR}"
+          ISO_NAME=$(curl -sL "$FULL_URL" | grep -oE 'debian-live-[0-9.]+-amd64-xfce\.iso' | head -n 1)
+          echo "Найдено: ${FULL_URL}${ISO_NAME}"
+          wget -q "${FULL_URL}${ISO_NAME}" -O ~/base.iso
+          ls -lh ~/base.iso
 
       - name: Распаковка системы для настройки Рио ОС
         run: |
@@ -40,19 +43,18 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             apt-get install -y doublecmd-gtk vlc p7zip-full unrar ntfs-3g wine curl git plank
-            
-            # Темы Windows (95 / XP / 7 / 10)
+
+            GH='https://github.com'
             mkdir -p /usr/share/themes
-            git clone --depth 1 https://github.com /tmp/w95 || true
+            git clone --depth 1 \${GH}/grassmunk/Chicago95.git /tmp/w95 || true
             cp -r /tmp/w95/Theme/Chicago95 /usr/share/themes/ || true
-            git clone --depth 1 https://github.com /usr/share/themes/Windows-10 || true
-            git clone --depth 1 https://github.com /usr/share/themes/Windows-7 || true
+            git clone --depth 1 \${GH}/B00merang-Project/Windows-10.git /usr/share/themes/Windows-10 || true
+            git clone --depth 1 \${GH}/B00merang-Project/Windows-7.git /usr/share/themes/Windows-7 || true
             rm -rf /tmp/w95
 
-            # Локальный движок Rio AI
-            curl -fsSL https://ollama.com | sh || true
+            OLLAMA_URL='https://ollama.com'
+            curl -fsSL \$OLLAMA_URL | sh || true
 
-            # Рабочий стол и приветствие
             mkdir -p /etc/skel/Desktop
             echo 'Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!' > /etc/skel/Desktop/Rio_OS_Info.txt
             apt-get clean
@@ -66,7 +68,7 @@ jobs:
         run: |
           sudo rm -f ~/iso_work/extract/live/filesystem.squashfs
           sudo mksquashfs ~/iso_work/squashfs-root ~/iso_work/extract/live/filesystem.squashfs -comp zstd -Xcompression-level 6
-          
+
           sudo xorriso -as mkisofs \
             -iso-level 3 \
             -full-iso9660-filenames \
