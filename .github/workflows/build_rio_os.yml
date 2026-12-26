@@ -1,0 +1,116 @@
+
+name: Build Rio OS Full Edition
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Подготовка сборочной среды
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build squashfs-tools xorriso isolinux syslinux-common git wget curl
+
+      - name: Создание структуры Рио ОС
+        run: |
+          mkdir -p ~/rio_build && cd ~/rio_build
+          lb config \
+            --distribution bookworm \
+            --archive-areas "main contrib non-free non-free-firmware" \
+            --architectures amd64 \
+            --iso-application "Rio OS Full Edition" \
+            --iso-volume "RIO_OS_X64"
+
+      - name: Добавление всех модулей (Дизайн Windows, Игры, Android, ИИ, Драйверы)
+        run: |
+          mkdir -p ~/rio_build/config/package-lists
+          cat << 'EOF' > ~/rio_build/config/package-lists/rio.list.chroot
+          xfce4
+          xfce4-goodies
+          xfce4-whiskermenu-plugin
+          plank
+          lightdm
+          firmware-linux
+          firmware-linux-nonfree
+          mesa-vulkan-drivers
+          network-manager-gnome
+          pulseaudio
+          pavucontrol
+          doublecmd-gtk
+          vlc
+          p7zip-full
+          unrar
+          ntfs-3g
+          exfatprogs
+          wine
+          winbind
+          python3
+          python3-tk
+          python3-pip
+          git
+          curl
+          wget
+          EOF
+
+      - name: Настройка стилей Windows, часов Rio Chrono и помощника Rio AI
+        run: |
+          mkdir -p ~/rio_build/config/includes.chroot/etc/skel/Desktop
+          mkdir -p ~/rio_build/config/includes.chroot/usr/local/bin
+          mkdir -p ~/rio_build/config/hooks/live
+
+          # Скрипт автоустановки тем Windows (XP, 7, 10, 11) и локального ИИ при сборке
+          cat << 'EOF' > ~/rio_build/config/hooks/live/01-rio-setup.hook.chroot
+          #!/bin/bash
+          # Установка локального движка ИИ (Ollama)
+          curl -fsSL https://ollama.com | sh || true
+          
+          # Загрузка тем оформления Windows (Chicago95 / Win7 / Win10 / Win11)
+          mkdir -p /usr/share/themes
+          git clone --depth 1 https://github.com /tmp/win95 || true
+          cp -r /tmp/win95/Theme/Chicago95 /usr/share/themes/ || true
+          git clone --depth 1 https://github.com /usr/share/themes/Windows-10 || true
+          git clone --depth 1 https://github.com /usr/share/themes/Windows-7 || true
+          rm -rf /tmp/win95
+          EOF
+          chmod +x ~/rio_build/config/hooks/live/01-rio-setup.hook.chroot
+
+          # Ярлык быстрого запуска Rio AI на рабочем столе
+          cat << 'EOF' > ~/rio_build/config/includes.chroot/etc/skel/Desktop/Rio_AI.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Rio AI Assistant
+          Comment=Умный помощник Рио ОС
+          Exec=xfce4-terminal -e "bash -c 'echo Запуск Rio AI...; ollama run qwen2.5:1.5b || bash'"
+          Icon=utilities-terminal
+          Terminal=false
+          EOF
+          chmod +x ~/rio_build/config/includes.chroot/etc/skel/Desktop/Rio_AI.desktop
+
+          # Приветственный файл на рабочем столе
+          cat << 'EOF' > ~/rio_build/config/includes.chroot/etc/skel/Desktop/Добро_пожаловать_в_Рио_ОС.txt
+          Добро пожаловать в Рио ОС (Rio OS Full Edition x64)!
+          1. Смена стиля (Windows 95 / 7 / 10): Настройки -> Внешний вид и Диспетчер окон.
+          2. Сверхбыстрый проводник: Double Commander в меню программ.
+          3. Запуск Windows-программ (.exe): просто двойной клик по файлу.
+          4. Умный помощник Rio AI: ярлык на рабочем столе.
+          EOF
+
+      - name: Сборка готового образа RioOS_Full_x64.iso
+        run: |
+          cd ~/rio_build
+          sudo lb build
+          mv live-image-amd64.hybrid.iso ~/RioOS_Full_x64.iso
+
+      - name: Публикация готовой ОС для скачивания
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-full
+          name: Rio OS v1.0 Full Edition (x64)
+          body: Полная 64-битная версия Рио ОС со стилями Windows, быстрым проводником, поддержкой .exe и помощником Rio AI.
+          files: ~/RioOS_Full_x64.iso
