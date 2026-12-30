@@ -1,4 +1,4 @@
-name: Build Rio OS Home Edition (x64)
+name: Build Rio OS Pure Edition (x64)
 
 on:
   push:
@@ -28,23 +28,18 @@ jobs:
           SUCCESS=0
           for HOST in $HOSTS; do
             FULL_URL="http://${HOST}/${SUBDIR}/"
-            echo "Пробуем зеркало: $FULL_URL"
             sudo rm -rf chroot
             sudo mkdir -p chroot
             if sudo debootstrap --arch=amd64 bookworm chroot "$FULL_URL"; then
-              echo "Успешно скачано с $FULL_URL"
               SUCCESS=1
               break
-            else
-              echo "Зеркало $FULL_URL не ответило, пробуем следующее..."
             fi
           done
           if [ "$SUCCESS" -ne 1 ]; then
-            echo "Ни одно зеркало не ответило!"
             exit 1
           fi
 
-      - name: Configure Russian language, Desktop, Logo and Everyday Apps
+      - name: Configure Pure Rio OS Branding, Themes and Desktop
         run: |
           sudo mount --bind /dev chroot/dev
           sudo mount --bind /proc chroot/proc
@@ -53,18 +48,32 @@ jobs:
           LOGO_FILE=$(find . -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) | head -n 1)
           if [ -n "$LOGO_FILE" ]; then
             convert "$LOGO_FILE" -fuzz 15% -transparent white -resize 300x300 chroot/tmp/rio_logo.png
+            convert -size 1920x1080 xc:"#0d1b2a" chroot/tmp/rio_logo.png -gravity center -composite chroot/tmp/rio_wallpaper.png
           fi
           
           sudo chroot chroot /bin/bash -c "
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xfce4 xfce4-goodies lightdm firefox-esr-l10n-ru libreoffice-writer libreoffice-calc libreoffice-l10n-ru vlc mousepad thunar network-manager-gnome pulseaudio pavucontrol calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes
+            apt-get install -y linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xfce4 xfce4-goodies xfce4-whiskermenu-plugin lightdm firefox-esr-l10n-ru libreoffice-writer libreoffice-calc libreoffice-l10n-ru vlc mousepad thunar network-manager-gnome pulseaudio pavucontrol calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme
             
             if [ -f /tmp/rio_logo.png ]; then
               cp /tmp/rio_logo.png /usr/share/plymouth/themes/spinner/watermark.png
               cp /tmp/rio_logo.png /usr/share/pixmaps/rio_logo.png
+              cp /tmp/rio_wallpaper.png /usr/share/images/desktop-base/default
               plymouth-set-default-theme -R spinner
             fi
+            
+            cat << 'OSREL' > /etc/os-release
+          PRETTY_NAME=\"Rio OS 1.5 Home Edition\"
+          NAME=\"Rio OS\"
+          VERSION_ID=\"1.5\"
+          VERSION=\"1.5 (Pure Edition)\"
+          ID=rioos
+          HOME_URL=\"https://github.com\"
+          OSREL
+            echo 'Rio OS 1.5 \n \l' > /etc/issue
+            echo 'Rio OS 1.5' > /etc/issue.net
+            echo 'RioOS' > /etc/hostname
             
             sed -i 's/# ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
             locale-gen
@@ -82,16 +91,92 @@ jobs:
             echo 'XKBLAYOUT=\"us,ru\"' > /etc/default/keyboard
             echo 'XKBOPTIONS=\"grp:alt_shift_toggle\"' >> /etc/default/keyboard
             
-            echo 'RioOS' > /etc/hostname
             useradd -m -s /bin/bash -G sudo rio
             echo 'rio:rio' | chpasswd
             echo 'root:root' | chpasswd
-            
+
             mkdir -p /etc/lightdm/lightdm.conf.d
             echo '[Seat:*]' > /etc/lightdm/lightdm.conf.d/autologin.conf
             echo 'autologin-user=rio' >> /etc/lightdm/lightdm.conf.d/autologin.conf
             echo 'autologin-user-timeout=0' >> /etc/lightdm/lightdm.conf.d/autologin.conf
             
+            cat << 'SCRIPT' > /usr/local/bin/rio-theme-switcher.py
+          #!/usr/bin/env python3
+          import tkinter as tk
+          import subprocess
+
+          def apply_style(mode):
+              if mode == 'win7':
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '38'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+              elif mode == 'win10':
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '40'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc-Dark'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus-Dark'])
+                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+              elif mode == 'win11':
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=10;x=0;y=0'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '65'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '44'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+              elif mode == 'ios':
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=6;x=0;y=0'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '30'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
+                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'CMH|O'])
+
+          app = tk.Tk()
+          app.title('Смена стиля Rio OS')
+          app.geometry('350x310')
+          app.configure(bg='#1e293b')
+
+          tk.Label(app, text='Выберите внешний вид Rio OS:', font=('Sans', 12, 'bold'), fg='white', bg='#1e293b').pack(pady=15)
+
+          btn_style = {'font': ('Sans', 10, 'bold'), 'width': 28, 'height': 2, 'bd': 0, 'cursor': 'hand2'}
+          tk.Button(app, text='Стиль Windows 7', bg='#0284c7', fg='white', command=lambda: apply_style('win7'), **btn_style).pack(pady=5)
+          tk.Button(app, text='Стиль Windows 10 (Тёмный)', bg='#334155', fg='white', command=lambda: apply_style('win10'), **btn_style).pack(pady=5)
+          tk.Button(app, text='Стиль Windows 11 (По центру)', bg='#2563eb', fg='white', command=lambda: apply_style('win11'), **btn_style).pack(pady=5)
+          tk.Button(app, text='Стиль iOS / macOS', bg='#475569', fg='white', command=lambda: apply_style('ios'), **btn_style).pack(pady=5)
+
+          app.mainloop()
+          SCRIPT
+            chmod +x /usr/local/bin/rio-theme-switcher.py
+            
+            mkdir -p /home/rio/Desktop /home/rio/.config/autostart
+            cat << 'DESKTOP' > /home/rio/Desktop/RioStyle.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Смена стиля Rio OS
+          Comment=Переключение дизайна между Windows 7, 10, 11 и iOS
+          Exec=python3 /usr/local/bin/rio-theme-switcher.py
+          Icon=/usr/share/pixmaps/rio_logo.png
+          Terminal=false
+          StartupNotify=true
+          DESKTOP
+            chmod +x /home/rio/Desktop/RioStyle.desktop
+            
+            cat << 'AUTOSTART' > /home/rio/.config/autostart/default-rio-look.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=Apply Pure Rio Style
+          Exec=bash -c "sleep 2 && xfconf-query -c xfce4-panel -p /panels/panel-1/position -n -t string -s 'p=8;x=0;y=0' && xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t int -s 40 && xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s 'Arc-Dark' && xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s 'Papirus-Dark' && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-filesystem -n -t bool -s false && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s false"
+          Hidden=false
+          NoDisplay=false
+          X-GNOME-Autostart-enabled=true
+          AUTOSTART
+            
+            chown -R rio:rio /home/rio
             update-initramfs -u
             apt-get clean
           "
@@ -107,11 +192,11 @@ jobs:
           cat << 'EOF' > image/boot/grub/grub.cfg
           set default=0
           set timeout=5
-          menuentry "Запустить Рио ОС (С фирменным логотипом RIO)" {
+          menuentry "Запустить Rio OS (Фирменный режим)" {
               linux /live/vmlinuz boot=live locales=ru_RU.UTF-8 keyboard-layouts=us,ru keyboard-options=grp:alt_shift_toggle quiet splash
               initrd /live/initrd
           }
-          menuentry "Запустить Рио ОС (Подробный отчёт загрузки на русском / Для проверки ошибок)" {
+          menuentry "Запустить Rio OS (Подробный отчёт загрузки)" {
               linux /live/vmlinuz boot=live locales=ru_RU.UTF-8 keyboard-layouts=us,ru keyboard-options=grp:alt_shift_toggle
               initrd /live/initrd
           }
@@ -122,8 +207,8 @@ jobs:
       - name: Publish Release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v1.3-logo
-          name: Rio OS v1.3 Home Edition (С логотипом RIO + Полный русский язык)
+          tag_name: v1.5-pure
+          name: Rio OS v1.5 Pure Edition (Чистый фирменный дизайн + Переключатель стилей)
           files: RioOS_Full_x64.iso
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
