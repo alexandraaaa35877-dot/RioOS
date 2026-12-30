@@ -21,10 +21,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools imagemagick
 
-      - name: Build base system
+      - name: Build base system (Auto Mirror Fallback)
         run: |
-          sudo mkdir -p chroot
-          sudo debootstrap --arch=amd64 bookworm chroot http://debian.org
+          SUBDIR="debian"
+          HOSTS="deb.debian.org ftp.us.debian.org ftp.de.debian.org mirror.yandex.ru ftp.uk.debian.org ftp.nl.debian.org"
+          SUCCESS=0
+          for HOST in $HOSTS; do
+            FULL_URL="http://${HOST}/${SUBDIR}/"
+            echo "Пробуем зеркало: $FULL_URL"
+            sudo rm -rf chroot
+            sudo mkdir -p chroot
+            if sudo debootstrap --arch=amd64 bookworm chroot "$FULL_URL"; then
+              echo "Успешно скачано с $FULL_URL"
+              SUCCESS=1
+              break
+            else
+              echo "Зеркало $FULL_URL не ответило, пробуем следующее..."
+            fi
+          done
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "Ни одно зеркало не ответило!"
+            exit 1
+          fi
 
       - name: Configure Russian language, Desktop, Logo and Everyday Apps
         run: |
