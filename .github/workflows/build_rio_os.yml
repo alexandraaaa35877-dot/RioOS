@@ -54,7 +54,7 @@ jobs:
           sudo chroot chroot /bin/bash -c "
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            apt-get install -y linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xfce4 xfce4-goodies xfce4-whiskermenu-plugin lightdm firefox-esr-l10n-ru libreoffice-writer libreoffice-calc libreoffice-l10n-ru vlc mousepad thunar network-manager-gnome pulseaudio pavucontrol calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme
+            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xorg xfce4 xfce4-whiskermenu-plugin xfce4-terminal lightdm lightdm-gtk-greeter firefox-esr firefox-esr-l10n-ru libreoffice-writer libreoffice-calc libreoffice-l10n-ru vlc mousepad thunar network-manager-gnome pulseaudio pavucontrol calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme
             
             if [ -f /tmp/rio_logo.png ]; then
               cp /tmp/rio_logo.png /usr/share/plymouth/themes/spinner/watermark.png
@@ -94,7 +94,6 @@ jobs:
             useradd -m -s /bin/bash -G sudo rio
             echo 'rio:rio' | chpasswd
             echo 'root:root' | chpasswd
-
             mkdir -p /etc/lightdm/lightdm.conf.d
             echo '[Seat:*]' > /etc/lightdm/lightdm.conf.d/autologin.conf
             echo 'autologin-user=rio' >> /etc/lightdm/lightdm.conf.d/autologin.conf
@@ -170,7 +169,7 @@ jobs:
           [Desktop Entry]
           Type=Application
           Name=Apply Pure Rio Style
-          Exec=bash -c "sleep 2 && xfconf-query -c xfce4-panel -p /panels/panel-1/position -n -t string -s 'p=8;x=0;y=0' && xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t int -s 40 && xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s 'Arc-Dark' && xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s 'Papirus-Dark' && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-filesystem -n -t bool -s false && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s false"
+          Exec=bash -c "sleep 2 && xfconf-query -c xfce4-panel -p /panels/panel-1/position -n -t string -s 'p=8;x=0;y=0' && xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t int -s 40 && xfconf-query -c xfce4-panel -p /panels/panel-1/length -n -t int -s 100 && xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s 'Arc-Dark' && xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s 'Papirus-Dark' && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-filesystem -n -t bool -s false && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s false"
           Hidden=false
           NoDisplay=false
           X-GNOME-Autostart-enabled=true
