@@ -64,75 +64,75 @@ jobs:
             ffmpeg -y -i raw_voice.mp3 -af "aecho=0.8:0.88:50:0.22,afade=t=in:st=0:d=0.15,afade=t=out:st=1.3:d=0.45" chroot/tmp/welcome.wav
           fi
           
-          sudo chroot chroot /bin/bash -c "
-            export DEBIAN_FRONTEND=noninteractive
-            dpkg --add-architecture i386
-            apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xorg xserver-xorg-video-all xserver-xorg-input-all libgl1-mesa-dri libgl1-mesa-glx mesa-vulkan-drivers dxvk gamemode xfce4 xfce4-whiskermenu-plugin xfce4-terminal xfce4-pulseaudio-plugin lightdm lightdm-gtk-greeter chromium chromium-l10n mousepad thunar network-manager network-manager-gnome wpasupplicant wireless-tools isc-dhcp-client usb-modeswitch firmware-linux-free alsa-utils pulseaudio pulseaudio-utils pavucontrol libasound2-plugins libasound2-plugins:i386 calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme plank fonts-inter fonts-noto-core wine wine32 wine64 default-jre retroarch libretro-nestopia libretro-genesisplusgx libretro-snes9x libretro-mgba adb zram-tools curl wget
-            
-            mkdir -p /usr/share/sounds/rio
-            if [ -f /tmp/welcome.wav ]; then
-              cp /tmp/welcome.wav /usr/share/sounds/rio/welcome.wav
-            fi
+          sudo chroot chroot /bin/bash << 'CHROOT_EOF'
+          export DEBIAN_FRONTEND=noninteractive
+          dpkg --add-architecture i386
+          apt-get update
+          apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xorg xserver-xorg-video-all xserver-xorg-input-all libgl1-mesa-dri libgl1-mesa-glx mesa-vulkan-drivers dxvk gamemode xfce4 xfce4-whiskermenu-plugin xfce4-terminal xfce4-pulseaudio-plugin lightdm lightdm-gtk-greeter chromium chromium-l10n mousepad thunar network-manager network-manager-gnome wpasupplicant wireless-tools isc-dhcp-client usb-modeswitch firmware-linux-free alsa-utils pulseaudio pulseaudio-utils pavucontrol libasound2-plugins libasound2-plugins:i386 calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme plank fonts-inter fonts-noto-core wine wine32 wine64 default-jre retroarch libretro-nestopia libretro-genesisplusgx libretro-snes9x libretro-mgba adb zram-tools curl wget
+          
+          mkdir -p /usr/share/sounds/rio
+          if [ -f /tmp/welcome.wav ]; then
+            cp /tmp/welcome.wav /usr/share/sounds/rio/welcome.wav
+          fi
 
-            echo 'ALGO=lz4' > /etc/default/zramswap
-            echo 'PERCENT=90' >> /etc/default/zramswap
-            echo 'vm.swappiness=90' >> /etc/sysctl.conf
-            echo 'vm.vfs_cache_pressure=200' >> /etc/sysctl.conf
-            
-            echo 'MESA_GL_VERSION_OVERRIDE=4.5' >> /etc/environment
-            echo 'MESA_GLSL_VERSION_OVERRIDE=450' >> /etc/environment
-            echo 'vblank_mode=0' >> /etc/environment
-            
-            systemctl enable NetworkManager
-            
-            if [ -f /tmp/rio_logo.png ]; then
-              cp /tmp/rio_logo.png /usr/share/plymouth/themes/spinner/watermark.png
-              cp /tmp/rio_logo.png /usr/share/pixmaps/rio_logo.png
-              cp /tmp/rio_wallpaper.png /usr/share/images/desktop-base/default
-              plymouth-set-default-theme -R spinner
-            fi
-            
-            mkdir -p /etc/initramfs-tools/conf.d
-            echo 'FRAMEBUFFER=y' > /etc/initramfs-tools/conf.d/splash
-            
-            cat << 'OSREL' > /etc/os-release
-          PRETTY_NAME=\"Rio OS 2.7 Studio Edition\"
-          NAME=\"Rio OS\"
-          VERSION_ID=\"2.7\"
-          VERSION=\"2.7 (Studio + Voice)\"
+          echo 'ALGO=lz4' > /etc/default/zramswap
+          echo 'PERCENT=90' >> /etc/default/zramswap
+          echo 'vm.swappiness=90' >> /etc/sysctl.conf
+          echo 'vm.vfs_cache_pressure=200' >> /etc/sysctl.conf
+          
+          echo 'MESA_GL_VERSION_OVERRIDE=4.5' >> /etc/environment
+          echo 'MESA_GLSL_VERSION_OVERRIDE=450' >> /etc/environment
+          echo 'vblank_mode=0' >> /etc/environment
+          
+          systemctl enable NetworkManager
+          
+          if [ -f /tmp/rio_logo.png ]; then
+            cp /tmp/rio_logo.png /usr/share/plymouth/themes/spinner/watermark.png
+            cp /tmp/rio_logo.png /usr/share/pixmaps/rio_logo.png
+            cp /tmp/rio_wallpaper.png /usr/share/images/desktop-base/default
+            plymouth-set-default-theme -R spinner
+          fi
+          
+          mkdir -p /etc/initramfs-tools/conf.d
+          echo 'FRAMEBUFFER=y' > /etc/initramfs-tools/conf.d/splash
+          
+          cat << 'OSREL' > /etc/os-release
+          PRETTY_NAME="Rio OS 2.7 Studio Edition"
+          NAME="Rio OS"
+          VERSION_ID="2.7"
+          VERSION="2.7 (Studio + Voice)"
           ID=rioos
-          HOME_URL=\"https://github.com\"
+          HOME_URL="https://github.com"
           OSREL
-            echo 'Rio OS 2.7 \n \l' > /etc/issue
-            echo 'Rio OS 2.7' > /etc/issue.net
-            echo 'RioOS' > /etc/hostname
-            
-            sed -i 's/# ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
-            locale-gen
-            update-locale LANG=ru_RU.UTF-8 LC_ALL=ru_RU.UTF-8
-            
-            echo 'LANG=\"ru_RU.UTF-8\"' > /etc/default/locale
-            echo 'LANGUAGE=\"ru_RU:ru\"' >> /etc/default/locale
-            echo 'LC_ALL=\"ru_RU.UTF-8\"' >> /etc/default/locale
-            
-            echo 'CHARMAP=\"UTF-8\"' > /etc/default/console-setup
-            echo 'CODESET=\"Cyrillic\"' >> /etc/default/console-setup
-            echo 'FONTFACE=\"Terminus\"' >> /etc/default/console-setup
-            echo 'FONTSIZE=\"16\"' >> /etc/default/console-setup
-            
-            echo 'XKBLAYOUT=\"us,ru\"' > /etc/default/keyboard
-            echo 'XKBOPTIONS=\"grp:alt_shift_toggle\"' >> /etc/default/keyboard
-            
-            useradd -m -s /bin/bash -G sudo,audio,video rio
-            echo 'rio:rio' | chpasswd
-            echo 'root:root' | chpasswd
-            mkdir -p /etc/lightdm/lightdm.conf.d
-            echo '[Seat:*]' > /etc/lightdm/lightdm.conf.d/autologin.conf
-            echo 'autologin-user=rio' >> /etc/lightdm/lightdm.conf.d/autologin.conf
-            echo 'autologin-user-timeout=0' >> /etc/lightdm/lightdm.conf.d/autologin.conf
-            
-            cat << 'SCRIPT' > /usr/local/bin/rio-theme-switcher.py
+          echo 'Rio OS 2.7 \n \l' > /etc/issue
+          echo 'Rio OS 2.7' > /etc/issue.net
+          echo 'RioOS' > /etc/hostname
+          
+          sed -i 's/# ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
+          locale-gen
+          update-locale LANG=ru_RU.UTF-8 LC_ALL=ru_RU.UTF-8
+          
+          echo 'LANG="ru_RU.UTF-8"' > /etc/default/locale
+          echo 'LANGUAGE="ru_RU:ru"' >> /etc/default/locale
+          echo 'LC_ALL="ru_RU.UTF-8"' >> /etc/default/locale
+          
+          echo 'CHARMAP="UTF-8"' > /etc/default/console-setup
+          echo 'CODESET="Cyrillic"' >> /etc/default/console-setup
+          echo 'FONTFACE="Terminus"' >> /etc/default/console-setup
+          echo 'FONTSIZE="16"' >> /etc/default/console-setup
+          
+          echo 'XKBLAYOUT="us,ru"' > /etc/default/keyboard
+          echo 'XKBOPTIONS="grp:alt_shift_toggle"' >> /etc/default/keyboard
+          
+          useradd -m -s /bin/bash -G sudo,audio,video rio
+          echo 'rio:rio' | chpasswd
+          echo 'root:root' | chpasswd
+          mkdir -p /etc/lightdm/lightdm.conf.d
+          echo '[Seat:*]' > /etc/lightdm/lightdm.conf.d/autologin.conf
+          echo 'autologin-user=rio' >> /etc/lightdm/lightdm.conf.d/autologin.conf
+          echo 'autologin-user-timeout=0' >> /etc/lightdm/lightdm.conf.d/autologin.conf
+          
+          cat << 'SCRIPT' > /usr/local/bin/rio-theme-switcher.py
           #!/usr/bin/env python3
           import tkinter as tk
           import subprocess
@@ -201,9 +201,9 @@ jobs:
           tk.Button(app, text='Windows XP (Ретро)', command=lambda: apply_style('winxp'), **btn_style).pack(pady=4)
           app.mainloop()
           SCRIPT
-            chmod +x /usr/local/bin/rio-theme-switcher.py
+          chmod +x /usr/local/bin/rio-theme-switcher.py
 
-            cat << 'CONSOLES' > /usr/local/bin/rio-consoles.py
+          cat << 'CONSOLES' > /usr/local/bin/rio-consoles.py
           #!/usr/bin/env python3
           import tkinter as tk
           import subprocess
@@ -232,8 +232,8 @@ jobs:
           tk.Button(root, text="Приложения Windows (.exe / DXVK)", command=lambda: run_game("thunar"), **btn).pack(pady=4)
           root.mainloop()
           CONSOLES
-            chmod +x /usr/local/bin/rio-consoles.py
-            cat << 'AISCRIPT' > /usr/local/bin/rio-ai.py
+          chmod +x /usr/local/bin/rio-consoles.py
+          cat << 'AISCRIPT' > /usr/local/bin/rio-ai.py
           #!/usr/bin/env python3
           import tkinter as tk
           import subprocess
@@ -297,10 +297,10 @@ jobs:
           tk.Button(frame, text="Отправить", bg="#2563eb", fg="white", bd=0, font=("Inter", 10), padx=12, pady=4, command=ask_ai).pack(side=tk.LEFT)
           root.mainloop()
           AISCRIPT
-            chmod +x /usr/local/bin/rio-ai.py
+          chmod +x /usr/local/bin/rio-ai.py
 
-            mkdir -p /home/rio/Desktop /home/rio/.config/autostart
-            cat << 'DESKTOP' > /home/rio/Desktop/RioStyle.desktop
+          mkdir -p /home/rio/Desktop /home/rio/.config/autostart
+          cat << 'DESKTOP' > /home/rio/Desktop/RioStyle.desktop
           [Desktop Entry]
           Version=1.0
           Type=Application
@@ -310,7 +310,7 @@ jobs:
           Terminal=false
           DESKTOP
 
-            cat << 'AIDESK' > /home/rio/Desktop/RioAI.desktop
+          cat << 'AIDESK' > /home/rio/Desktop/RioAI.desktop
           [Desktop Entry]
           Version=1.0
           Type=Application
@@ -320,7 +320,7 @@ jobs:
           Terminal=false
           AIDESK
 
-            cat << 'CHROME' > /home/rio/Desktop/Chrome.desktop
+          cat << 'CHROME' > /home/rio/Desktop/Chrome.desktop
           [Desktop Entry]
           Version=1.0
           Type=Application
@@ -330,7 +330,7 @@ jobs:
           Terminal=false
           CHROME
 
-            cat << 'RETRO' > /home/rio/Desktop/Consoles.desktop
+          cat << 'RETRO' > /home/rio/Desktop/Consoles.desktop
           [Desktop Entry]
           Version=1.0
           Type=Application
@@ -340,9 +340,9 @@ jobs:
           Terminal=false
           RETRO
 
-            chmod +x /home/rio/Desktop/*.desktop
+          chmod +x /home/rio/Desktop/*.desktop
 
-            cat << 'AUTOSTART' > /home/rio/.config/autostart/default-rio-look.desktop
+          cat << 'AUTOSTART' > /home/rio/.config/autostart/default-rio-look.desktop
           [Desktop Entry]
           Type=Application
           Name=Apply Studio Style and Welcome Voice
@@ -352,11 +352,11 @@ jobs:
           X-GNOME-Autostart-enabled=true
           AUTOSTART
 
-            chown -R rio:rio /home/rio
-            update-initramfs -u
-            apt-get clean
-            rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /tmp/*
-          "
+          chown -R rio:rio /home/rio
+          update-initramfs -u
+          apt-get clean
+          rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /tmp/*
+          CHROOT_EOF
           sudo umount -lf chroot/dev chroot/proc chroot/sys
 
       - name: Create ISO image (Max Compression under 2GB GitHub Limit)
