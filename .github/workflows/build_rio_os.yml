@@ -1,4 +1,4 @@
-name: Build Rio OS Pure Edition (x64)
+name: Build Rio OS v2.7 Studio + Natural Welcome Voice (x64)
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools imagemagick
+          sudo apt-get install -y debootstrap debian-archive-keyring squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools imagemagick mingw-w64 python3-pip ffmpeg
 
       - name: Build base system (Auto Mirror Fallback)
         run: |
@@ -39,7 +39,7 @@ jobs:
             exit 1
           fi
 
-      - name: Configure Pure Rio OS Branding, Themes and Desktop
+      - name: Configure Rio OS Studio Design, Natural Voice, Sound and Emulators
         run: |
           sudo mount --bind /dev chroot/dev
           sudo mount --bind /proc chroot/proc
@@ -47,14 +47,44 @@ jobs:
           
           LOGO_FILE=$(find . -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) | head -n 1)
           if [ -n "$LOGO_FILE" ]; then
-            convert "$LOGO_FILE" -fuzz 15% -transparent white -resize 300x300 chroot/tmp/rio_logo.png
-            convert -size 1920x1080 xc:"#0d1b2a" chroot/tmp/rio_logo.png -gravity center -composite chroot/tmp/rio_wallpaper.png
+            convert "$LOGO_FILE" -fuzz 15% -transparent white -resize 420x420 chroot/tmp/rio_logo.png
+            convert -size 1920x1080 radial-gradient:"#1e3a8a-#090d16" chroot/tmp/rio_logo.png -gravity center -composite chroot/tmp/rio_wallpaper.png
+          fi
+
+          AUDIO_FILE=$(find . -maxdepth 1 -type f \( -iname "*.mp3" -o -iname "*.wav" -o -iname "*.ogg" \) | head -n 1)
+          if [ -n "$AUDIO_FILE" ]; then
+            ffmpeg -y -i "$AUDIO_FILE" chroot/tmp/welcome.wav
+          else
+            pip3 install --break-system-packages edge-tts gTTS || pip3 install edge-tts gTTS
+            if edge-tts --voice ru-RU-SvetlanaNeural --rate="-15%" --pitch="-4Hz" --text "Риоо-эсс" --write-media raw_voice.mp3; then
+              echo "Natural voice generated via edge-tts"
+            else
+              python3 -c "from gtts import gTTS; tts = gTTS('Риоо-эсс', lang='ru', slow=True); tts.save('raw_voice.mp3')"
+            fi
+            ffmpeg -y -i raw_voice.mp3 -af "aecho=0.8:0.88:50:0.22,afade=t=in:st=0:d=0.15,afade=t=out:st=1.3:d=0.45" chroot/tmp/welcome.wav
           fi
           
           sudo chroot chroot /bin/bash -c "
             export DEBIAN_FRONTEND=noninteractive
+            dpkg --add-architecture i386
             apt-get update
-            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xorg xfce4 xfce4-whiskermenu-plugin xfce4-terminal lightdm lightdm-gtk-greeter firefox-esr firefox-esr-l10n-ru libreoffice-writer libreoffice-calc libreoffice-l10n-ru vlc mousepad thunar network-manager-gnome pulseaudio pavucontrol calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme
+            apt-get install -y --no-install-recommends linux-image-amd64 live-boot systemd-sysv locales console-setup keyboard-configuration xorg xserver-xorg-video-all xserver-xorg-input-all libgl1-mesa-dri libgl1-mesa-glx mesa-vulkan-drivers dxvk gamemode xfce4 xfce4-whiskermenu-plugin xfce4-terminal xfce4-pulseaudio-plugin lightdm lightdm-gtk-greeter chromium chromium-l10n mousepad thunar network-manager network-manager-gnome wpasupplicant wireless-tools isc-dhcp-client usb-modeswitch firmware-linux-free alsa-utils pulseaudio pulseaudio-utils pavucontrol libasound2-plugins libasound2-plugins:i386 calamares calamares-settings-debian gparted ntfs-3g file-roller p7zip-full plymouth plymouth-themes python3-tk papirus-icon-theme arc-theme plank fonts-inter fonts-noto-core wine wine32 wine64 default-jre retroarch libretro-nestopia libretro-genesisplusgx libretro-snes9x libretro-mgba adb zram-tools curl wget
+            
+            mkdir -p /usr/share/sounds/rio
+            if [ -f /tmp/welcome.wav ]; then
+              cp /tmp/welcome.wav /usr/share/sounds/rio/welcome.wav
+            fi
+
+            echo 'ALGO=lz4' > /etc/default/zramswap
+            echo 'PERCENT=90' >> /etc/default/zramswap
+            echo 'vm.swappiness=90' >> /etc/sysctl.conf
+            echo 'vm.vfs_cache_pressure=200' >> /etc/sysctl.conf
+            
+            echo 'MESA_GL_VERSION_OVERRIDE=4.5' >> /etc/environment
+            echo 'MESA_GLSL_VERSION_OVERRIDE=450' >> /etc/environment
+            echo 'vblank_mode=0' >> /etc/environment
+            
+            systemctl enable NetworkManager
             
             if [ -f /tmp/rio_logo.png ]; then
               cp /tmp/rio_logo.png /usr/share/plymouth/themes/spinner/watermark.png
@@ -63,16 +93,19 @@ jobs:
               plymouth-set-default-theme -R spinner
             fi
             
+            mkdir -p /etc/initramfs-tools/conf.d
+            echo 'FRAMEBUFFER=y' > /etc/initramfs-tools/conf.d/splash
+            
             cat << 'OSREL' > /etc/os-release
-          PRETTY_NAME=\"Rio OS 1.5 Home Edition\"
+          PRETTY_NAME=\"Rio OS 2.7 Studio Edition\"
           NAME=\"Rio OS\"
-          VERSION_ID=\"1.5\"
-          VERSION=\"1.5 (Pure Edition)\"
+          VERSION_ID=\"2.7\"
+          VERSION=\"2.7 (Studio + Voice)\"
           ID=rioos
           HOME_URL=\"https://github.com\"
           OSREL
-            echo 'Rio OS 1.5 \n \l' > /etc/issue
-            echo 'Rio OS 1.5' > /etc/issue.net
+            echo 'Rio OS 2.7 \n \l' > /etc/issue
+            echo 'Rio OS 2.7' > /etc/issue.net
             echo 'RioOS' > /etc/hostname
             
             sed -i 's/# ru_RU.UTF-8 UTF-8/ru_RU.UTF-8 UTF-8/' /etc/locale.gen
@@ -91,7 +124,7 @@ jobs:
             echo 'XKBLAYOUT=\"us,ru\"' > /etc/default/keyboard
             echo 'XKBOPTIONS=\"grp:alt_shift_toggle\"' >> /etc/default/keyboard
             
-            useradd -m -s /bin/bash -G sudo rio
+            useradd -m -s /bin/bash -G sudo,audio,video rio
             echo 'rio:rio' | chpasswd
             echo 'root:root' | chpasswd
             mkdir -p /etc/lightdm/lightdm.conf.d
@@ -104,110 +137,291 @@ jobs:
           import tkinter as tk
           import subprocess
 
+          def run_cmd(cmd):
+              subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
           def apply_style(mode):
+              run_cmd(['killall', 'plank'])
               if mode == 'win7':
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '38'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
-                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '38'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  run_cmd(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
               elif mode == 'win10':
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '40'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc-Dark'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus-Dark'])
-                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '40'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc-Dark'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus-Dark'])
+                  run_cmd(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
               elif mode == 'win11':
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=10;x=0;y=0'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '65'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '44'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
-                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=10;x=0;y=0'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '65'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '46'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  run_cmd(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
               elif mode == 'ios':
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=6;x=0;y=0'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
-                  subprocess.run(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '30'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
-                  subprocess.run(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
-                  subprocess.run(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'CMH|O'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=6;x=0;y=0'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '28'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  run_cmd(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'CMH|O'])
+                  subprocess.Popen(['plank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              elif mode == 'winxp':
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '34'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Default'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus'])
+                  run_cmd(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+              elif mode == 'rio':
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/position', '-n', '-t', 'string', '-s', 'p=8;x=0;y=0'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/length', '-n', '-t', 'int', '-s', '100'])
+                  run_cmd(['xfconf-query', '-c', 'xfce4-panel', '-p', '/panels/panel-1/size', '-n', '-t', 'int', '-s', '42'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/ThemeName', '-n', '-t', 'string', '-s', 'Arc-Darker'])
+                  run_cmd(['xfconf-query', '-c', 'xsettings', '-p', '/Net/IconThemeName', '-n', '-t', 'string', '-s', 'Papirus-Dark'])
+                  run_cmd(['xfconf-query', '-c', 'xfwm4', '-p', '/general/button_layout', '-n', '-t', 'string', '-s', 'O|HMC'])
+                  subprocess.Popen(['plank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
           app = tk.Tk()
-          app.title('Смена стиля Rio OS')
-          app.geometry('350x310')
-          app.configure(bg='#1e293b')
-
-          tk.Label(app, text='Выберите внешний вид Rio OS:', font=('Sans', 12, 'bold'), fg='white', bg='#1e293b').pack(pady=15)
-
-          btn_style = {'font': ('Sans', 10, 'bold'), 'width': 28, 'height': 2, 'bd': 0, 'cursor': 'hand2'}
-          tk.Button(app, text='Стиль Windows 7', bg='#0284c7', fg='white', command=lambda: apply_style('win7'), **btn_style).pack(pady=5)
-          tk.Button(app, text='Стиль Windows 10 (Тёмный)', bg='#334155', fg='white', command=lambda: apply_style('win10'), **btn_style).pack(pady=5)
-          tk.Button(app, text='Стиль Windows 11 (По центру)', bg='#2563eb', fg='white', command=lambda: apply_style('win11'), **btn_style).pack(pady=5)
-          tk.Button(app, text='Стиль iOS / macOS', bg='#475569', fg='white', command=lambda: apply_style('ios'), **btn_style).pack(pady=5)
-
+          app.title('Оформление системы')
+          app.geometry('360x390')
+          app.configure(bg='#111827')
+          tk.Label(app, text='Оформление рабочего стола', font=('Inter', 12, 'bold'), fg='#f3f4f6', bg='#111827').pack(pady=16)
+          btn_style = {'font': ('Inter', 10), 'width': 32, 'height': 2, 'bd': 0, 'bg': '#1f2937', 'fg': '#f9fafb', 'activebackground': '#2563eb', 'activeforeground': 'white', 'cursor': 'hand2'}
+          tk.Button(app, text='Rio Studio (Док и панель)', command=lambda: apply_style('rio'), **btn_style).pack(pady=4)
+          tk.Button(app, text='Windows 7 (Классический)', command=lambda: apply_style('win7'), **btn_style).pack(pady=4)
+          tk.Button(app, text='Windows 10 (Тёмный)', command=lambda: apply_style('win10'), **btn_style).pack(pady=4)
+          tk.Button(app, text='Windows 11 (Центрированный)', command=lambda: apply_style('win11'), **btn_style).pack(pady=4)
+          tk.Button(app, text='macOS / iOS (Верхняя строка + Док)', command=lambda: apply_style('ios'), **btn_style).pack(pady=4)
+          tk.Button(app, text='Windows XP (Ретро)', command=lambda: apply_style('winxp'), **btn_style).pack(pady=4)
           app.mainloop()
           SCRIPT
             chmod +x /usr/local/bin/rio-theme-switcher.py
-            
+
+            cat << 'CONSOLES' > /usr/local/bin/rio-consoles.py
+          #!/usr/bin/env python3
+          import tkinter as tk
+          import subprocess
+          import webbrowser
+
+          def turbo_boost():
+              subprocess.run(["bash", "-c", "sync; echo 3 | sudo tee /proc/sys/vm/drop_caches"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              subprocess.run(["xfconf-query", "-c", "xfwm4", "-p", "/general/use_compositing", "-s", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+          def run_game(cmd):
+              turbo_boost()
+              env_vars = "MESA_GL_VERSION_OVERRIDE=4.5 vblank_mode=0 "
+              subprocess.Popen(["bash", "-c", env_vars + "gamemoderun " + cmd])
+
+          root = tk.Tk()
+          root.title("Игры и эмуляторы")
+          root.geometry("420x390")
+          root.configure(bg="#111827")
+          tk.Label(root, text="Игровой центр", font=("Inter", 12, "bold"), fg="#f3f4f6", bg="#111827").pack(pady=14)
+          btn = {"font": ("Inter", 10), "width": 38, "height": 2, "bd": 0, "bg": "#1f2937", "fg": "#f9fafb", "activebackground": "#2563eb", "activeforeground": "white", "cursor": "hand2"}
+          tk.Button(root, text="Оптимизировать память перед игрой", command=turbo_boost, **btn).pack(pady=4)
+          tk.Button(root, text="Ретро-консоли (NES / Sega / SNES / PS1)", command=lambda: run_game("retroarch"), **btn).pack(pady=4)
+          tk.Button(root, text="PlayStation 2 (PCSX2)", command=lambda: webbrowser.open("https://pcsx2.net"), **btn).pack(pady=4)
+          tk.Button(root, text="PlayStation 3 (RPCS3)", command=lambda: webbrowser.open("https://rpcs3.net"), **btn).pack(pady=4)
+          tk.Button(root, text="PlayStation 4 / PS5 (shadPS4)", command=lambda: webbrowser.open("https://github.com"), **btn).pack(pady=4)
+          tk.Button(root, text="Приложения Windows (.exe / DXVK)", command=lambda: run_game("thunar"), **btn).pack(pady=4)
+          root.mainloop()
+          CONSOLES
+            chmod +x /usr/local/bin/rio-consoles.py
+            cat << 'AISCRIPT' > /usr/local/bin/rio-ai.py
+          #!/usr/bin/env python3
+          import tkinter as tk
+          import subprocess
+          import webbrowser
+          import datetime
+
+          def clean_ram():
+              subprocess.run(["bash", "-c", "sync; echo 3 | sudo tee /proc/sys/vm/drop_caches"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              subprocess.run(["xfconf-query", "-c", "xfwm4", "-p", "/general/use_compositing", "-s", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              chat.insert(tk.END, "\nАссистент: Кэш памяти очищен, анимации окон отключены.\n")
+
+          def ask_ai():
+              q = entry.get().strip()
+              if not q:
+                  return
+              chat.insert(tk.END, f"\nВы: {q}\n")
+              ql = q.lower()
+              if any(w in ql for w in ["привет", "здравствуй"]):
+                  chat.insert(tk.END, "Ассистент: Здравствуйте! Чем помочь по системе?\n")
+              elif any(w in ql for w in ["время", "час", "дата"]):
+                  now = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+                  chat.insert(tk.END, f"Ассистент: Текущее время — {now}.\n")
+              elif any(w in ql for w in ["стил", "тема", "дизайн"]):
+                  chat.insert(tk.END, "Ассистент: Открываю настройки оформления...\n")
+                  subprocess.Popen(["python3", "/usr/local/bin/rio-theme-switcher.py"])
+              elif any(w in ql for w in ["игр", "пристав", "пс", "ps", "гта"]):
+                  chat.insert(tk.END, "Ассистент: Открываю игровой центр...\n")
+                  subprocess.Popen(["python3", "/usr/local/bin/rio-consoles.py"])
+              elif any(w in ql for w in ["браузер", "хром", "интернет"]):
+                  chat.insert(tk.END, "Ассистент: Запускаю браузер...\n")
+                  subprocess.Popen(["chromium", "--no-sandbox"])
+              elif any(w in ql for w in ["звук", "громк"]):
+                  subprocess.Popen(["pavucontrol"])
+                  chat.insert(tk.END, "Ассистент: Открываю микшер громкости.\n")
+              elif any(w in ql for w in ["очист", "памят", "ускор"]):
+                  clean_ram()
+              else:
+                  try:
+                      val = eval(q, {"__builtins__": None}, {})
+                      chat.insert(tk.END, f"Ассистент: Ответ: {val}\n")
+                  except Exception:
+                      chat.insert(tk.END, "Ассистент: Выполняю поиск в сети...\n")
+                      webbrowser.open("https://google.com" + q.replace(" ", "+"))
+              entry.delete(0, tk.END)
+              chat.see(tk.END)
+
+          root = tk.Tk()
+          root.title("Ассистент Rio")
+          root.geometry("450x420")
+          root.configure(bg="#111827")
+          tk.Label(root, text="Ассистент системы", font=("Inter", 12, "bold"), fg="#f3f4f6", bg="#111827").pack(pady=10)
+          tk.Button(root, text="Очистить оперативную память", bg="#1f2937", fg="#f9fafb", activebackground="#2563eb", activeforeground="white", bd=0, font=("Inter", 9), width=32, height=2, command=clean_ram).pack(pady=4)
+          chat = tk.Text(root, height=14, width=52, bg="#1f2937", fg="#f3f4f6", bd=0, padx=10, pady=10, font=("Inter", 10), wrap=tk.WORD)
+          chat.pack(padx=12, pady=8)
+          chat.insert(tk.END, "Ассистент: Готов к работе. Можно попросить очистить память, настроить звук, сменить оформление или открыть игры.\n")
+          frame = tk.Frame(root, bg="#111827")
+          frame.pack(pady=8)
+          entry = tk.Entry(frame, width=32, bg="#1f2937", fg="white", insertbackground="white", bd=0, font=("Inter", 11))
+          entry.pack(side=tk.LEFT, padx=6, ipady=4)
+          entry.bind("<Return>", lambda e: ask_ai())
+          tk.Button(frame, text="Отправить", bg="#2563eb", fg="white", bd=0, font=("Inter", 10), padx=12, pady=4, command=ask_ai).pack(side=tk.LEFT)
+          root.mainloop()
+          AISCRIPT
+            chmod +x /usr/local/bin/rio-ai.py
+
             mkdir -p /home/rio/Desktop /home/rio/.config/autostart
             cat << 'DESKTOP' > /home/rio/Desktop/RioStyle.desktop
           [Desktop Entry]
           Version=1.0
           Type=Application
-          Name=Смена стиля Rio OS
-          Comment=Переключение дизайна между Windows 7, 10, 11 и iOS
+          Name=Оформление системы
           Exec=python3 /usr/local/bin/rio-theme-switcher.py
-          Icon=/usr/share/pixmaps/rio_logo.png
+          Icon=preferences-desktop-theme
           Terminal=false
-          StartupNotify=true
           DESKTOP
-            chmod +x /home/rio/Desktop/RioStyle.desktop
-            
+
+            cat << 'AIDESK' > /home/rio/Desktop/RioAI.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Ассистент Rio
+          Exec=python3 /usr/local/bin/rio-ai.py
+          Icon=system-search
+          Terminal=false
+          AIDESK
+
+            cat << 'CHROME' > /home/rio/Desktop/Chrome.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Браузер Chrome
+          Exec=chromium --no-sandbox
+          Icon=chromium
+          Terminal=false
+          CHROME
+
+            cat << 'RETRO' > /home/rio/Desktop/Consoles.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Игры и эмуляторы
+          Exec=python3 /usr/local/bin/rio-consoles.py
+          Icon=applications-games
+          Terminal=false
+          RETRO
+
+            chmod +x /home/rio/Desktop/*.desktop
+
             cat << 'AUTOSTART' > /home/rio/.config/autostart/default-rio-look.desktop
           [Desktop Entry]
           Type=Application
-          Name=Apply Pure Rio Style
-          Exec=bash -c "sleep 2 && xfconf-query -c xfce4-panel -p /panels/panel-1/position -n -t string -s 'p=8;x=0;y=0' && xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t int -s 40 && xfconf-query -c xfce4-panel -p /panels/panel-1/length -n -t int -s 100 && xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s 'Arc-Dark' && xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s 'Papirus-Dark' && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-filesystem -n -t bool -s false && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s false"
+          Name=Apply Studio Style and Welcome Voice
+          Exec=bash -c "sleep 2 && pulseaudio --start ; amixer sset Master unmute ; amixer sset Master 100% ; amixer sset PCM unmute ; amixer sset PCM 100% ; paplay /usr/share/sounds/rio/welcome.wav & xfconf-query -c xfce4-panel -p /panels/panel-1/position -n -t string -s 'p=8;x=0;y=0' && xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t int -s 40 && xfconf-query -c xfce4-panel -p /panels/panel-1/length -n -t int -s 100 && xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s 'Arc-Dark' && xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s 'Papirus-Dark' && xfconf-query -c xsettings -p /Gtk/FontName -n -t string -s 'Inter 10' && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-filesystem -n -t bool -s false && xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s false"
           Hidden=false
           NoDisplay=false
           X-GNOME-Autostart-enabled=true
           AUTOSTART
-            
+
             chown -R rio:rio /home/rio
             update-initramfs -u
             apt-get clean
+            rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /tmp/*
           "
           sudo umount -lf chroot/dev chroot/proc chroot/sys
 
-      - name: Create ISO image (Safe GZIP compression)
+      - name: Create ISO image (Max Compression under 2GB GitHub Limit)
         run: |
-          mkdir -p image/{live,boot/grub}
+          mkdir -p image/{live,boot/grub,isolinux}
           sudo cp chroot/boot/vmlinuz-* image/live/vmlinuz
           sudo cp chroot/boot/initrd.img-* image/live/initrd
-          sudo mksquashfs chroot image/live/filesystem.squashfs -comp gzip -e boot
-          
+          sudo mksquashfs chroot image/live/filesystem.squashfs -comp xz -b 1M -Xdict-size 100% -e boot
+
           cat << 'EOF' > image/boot/grub/grub.cfg
           set default=0
-          set timeout=5
-          menuentry "Запустить Rio OS (Фирменный режим)" {
-              linux /live/vmlinuz boot=live locales=ru_RU.UTF-8 keyboard-layouts=us,ru keyboard-options=grp:alt_shift_toggle quiet splash
-              initrd /live/initrd
-          }
-          menuentry "Запустить Rio OS (Подробный отчёт загрузки)" {
-              linux /live/vmlinuz boot=live locales=ru_RU.UTF-8 keyboard-layouts=us,ru keyboard-options=grp:alt_shift_toggle
+          set timeout=3
+          menuentry "Rio OS 2.7 Studio" {
+              linux /live/vmlinuz boot=live locales=ru_RU.UTF-8 keyboard-layouts=us,ru keyboard-options=grp:alt_shift_toggle quiet splash vga=792
               initrd /live/initrd
           }
           EOF
-          
+
+          cat << 'EOF' > image/isolinux/isolinux.cfg
+          DEFAULT rio
+          TIMEOUT 10
+          LABEL rio
+            KERNEL /live/vmlinuz
+            APPEND initrd=/live/initrd boot=live locales=ru_RU.UTF-8 keyboard-layouts=us,ru keyboard-options=grp:alt_shift_toggle quiet splash vga=792
+          EOF
+
           grub-mkrescue -o RioOS_Full_x64.iso image
+
+      - name: Build Windows EXE Installer
+        run: |
+          cat << 'EOF' > installer.c
+          #include <windows.h>
+          #include <stdio.h>
+
+          int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
+              int res = MessageBoxW(NULL,
+                  L"Мастер установки Rio OS 2.7 Studio\n\n"
+                  L"Убедитесь, что файл RioOS_Full_x64.iso находится в одной папке с установщиком.\n"
+                  L"Скопировать файлы системы на диск C:\\?",
+                  L"Установка Rio OS",
+                  MB_YESNO | MB_ICONINFORMATION);
+              if (res == IDYES) {
+                  if (GetFileAttributesW(L"RioOS_Full_x64.iso") == INVALID_FILE_ATTRIBUTES) {
+                      MessageBoxW(NULL, L"Файл RioOS_Full_x64.iso не найден рядом с программой.", L"Ошибка", MB_OK | MB_ICONERROR);
+                      return 1;
+                  }
+                  system("powershell -Command \"New-Item -ItemType Directory -Force -Path C:\\RioOS; $m = Mount-DiskImage -ImagePath (Resolve-Path 'RioOS_Full_x64.iso').Path -PassThru; $d = ($m | Get-Volume).DriveLetter + ':'; Copy-Item -Path ($d + '\\live') -Destination 'C:\\RioOS\\' -Recurse -Force; Dismount-DiskImage -ImagePath (Resolve-Path 'RioOS_Full_x64.iso').Path\"");
+                  MessageBoxW(NULL,
+                      L"Файлы системы скопированы в папку C:\\RioOS.\n"
+                      L"Выберите образ в UNetbootin для завершения настройки загрузки.",
+                      L"Установка завершена",
+                      MB_OK | MB_ICONINFORMATION);
+              }
+              return 0;
+          }
+          EOF
+          x86_64-w64-mingw32-gcc installer.c -o Install_Rio_OS.exe -mwindows
 
       - name: Publish Release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v1.5-pure
-          name: Rio OS v1.5 Pure Edition (Чистый фирменный дизайн + Переключатель стилей)
-          files: RioOS_Full_x64.iso
+          tag_name: v2.7-natural-voice
+          name: Rio OS v2.7 Studio + Natural Voice
+          files: |
+            RioOS_Full_x64.iso
+            Install_Rio_OS.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
